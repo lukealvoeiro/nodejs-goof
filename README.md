@@ -28,9 +28,11 @@ You can also run the MongoDB server individually via Docker, such as:
 docker run --rm -p 27017:27017 mongo:3
 ```
 
+The admin user (`admin@snyk.io`) is only created when the `ADMIN_PASSWORD` environment variable is set, and it gets that password, for example `ADMIN_PASSWORD='choose-a-password' npm start`.
+
 ## Running with docker-compose
 ```bash
-docker-compose up --build
+ADMIN_PASSWORD='choose-a-password' docker-compose up --build
 docker-compose down
 ```
 
@@ -85,7 +87,7 @@ The form is completely functional. The way it works is, it receives the profile 
 You'd think that what's the worst that can happen because we use a validation to confirm the expected input, however the validation doesn't take into account a new field that can be added to the object, such as `layout`, which when passed to a template language, could lead to Local File Inclusion (Path Traversal) vulnerabilities. Here is a proof-of-concept showing it:
 
 ```sh
-curl -X 'POST' --cookie c.txt --cookie-jar c.txt -H 'Content-Type: application/json' --data-binary '{"username": "admin@snyk.io", "password": "SuperSecretPassword"}' 'http://localhost:3001/login'
+curl -X 'POST' --cookie c.txt --cookie-jar c.txt -H 'Content-Type: application/json' --data-binary "{\"username\": \"admin@snyk.io\", \"password\": \"$ADMIN_PASSWORD\"}" 'http://localhost:3001/login'
 ```
 
 ```sh
@@ -118,7 +120,7 @@ echo '{"username":"admin@snyk.io", "password":"WrongPassword"}' | http --json $G
 
 And another request, as denoted with the following JSON request to sign-in as the admin user works as expected:
 ```sh
-echo '{"username":"admin@snyk.io", "password":"SuperSecretPassword"}' | http --json $GOOF_HOST/login -v
+echo "{\"username\":\"admin@snyk.io\", \"password\":\"$ADMIN_PASSWORD\"}" | http --json $GOOF_HOST/login -v
 ```
 
 However, what if the password wasn't a string? what if it was an object? Why would an object be harmful or even considered an issue?
