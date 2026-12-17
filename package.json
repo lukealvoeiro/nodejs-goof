@@ -12,7 +12,8 @@
     "start": "NODE_OPTIONS=--openssl-legacy-provider node app.js",
     "build": "browserify -r jquery > public/js/bundle.js",
     "cleanup": "mongo express-todo --eval 'db.todos.remove({});'",
-    "test": "snyk test"
+    "test": "snyk test",
+    "test:security": "node --test tests/security/*.test.js"
   },
   "dependencies": {
     "adm-zip": "0.4.7",
@@ -29,24 +30,24 @@
     "express-session": "^1.17.2",
     "file-type": "^8.1.0",
     "hbs": "^4.0.4",
-    "humanize-ms": "1.0.1",
-    "jquery": "^2.2.4",
-    "lodash": "4.17.4",
+    "humanize-ms": "^1.2.1",
+    "jquery": "^3.8.0",
+    "lodash": "^4.18.1",
     "marked": "0.3.5",
     "method-override": "latest",
-    "moment": "2.15.1",
+    "moment": "^2.31.0",
     "mongodb": "^3.5.9",
     "mongoose": "4.2.4",
     "morgan": "latest",
-    "ms": "^0.7.1",
+    "ms": "^2.1.3",
     "mysql": "^2.18.1",
-    "npmconf": "0.0.24",
+    "npmconf": "^2.1.3",
     "optional": "^0.1.3",
     "st": "0.2.4",
     "stream-buffers": "^3.0.1",
     "tap": "^11.1.3",
     "typeorm": "^0.2.24",
-    "validator": "^13.5.2"
+    "validator": "^13.15.35"
   },
   "devDependencies": {
     "browserify": "^13.1.1",
