@@ -11,8 +11,9 @@
     "dev": "NODE_OPTIONS=--openssl-legacy-provider nodemon ./app.js",
     "start": "NODE_OPTIONS=--openssl-legacy-provider node app.js",
     "build": "browserify -r jquery > public/js/bundle.js",
-    "cleanup": "mongo express-todo --eval 'db.todos.remove({});'",
-    "test": "snyk test"
+    "cleanup": "mongosh express-todo --eval 'db.todos.deleteMany({});'",
+    "test": "snyk test",
+    "test:security": "node --test tests/security/*.test.js"
   },
   "dependencies": {
     "adm-zip": "0.4.7",
@@ -35,8 +36,8 @@
     "marked": "0.3.5",
     "method-override": "latest",
     "moment": "2.15.1",
-    "mongodb": "^3.5.9",
-    "mongoose": "4.2.4",
+    "mongodb": "~7.9.1",
+    "mongoose": "9.13.6",
     "morgan": "latest",
     "ms": "^0.7.1",
     "mysql": "^2.18.1",
