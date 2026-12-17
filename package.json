@@ -12,15 +12,16 @@
     "start": "NODE_OPTIONS=--openssl-legacy-provider node app.js",
     "build": "browserify -r jquery > public/js/bundle.js",
     "cleanup": "mongo express-todo --eval 'db.todos.remove({});'",
-    "test": "snyk test"
+    "test": "snyk test",
+    "test:security": "node --test tests/security/*.test.js"
   },
   "dependencies": {
     "adm-zip": "0.4.7",
     "body-parser": "1.9.0",
     "cfenv": "^1.0.4",
     "consolidate": "0.14.5",
-    "dustjs-helpers": "1.5.0",
-    "dustjs-linkedin": "2.5.0",
+    "dustjs-helpers": "^1.7.4",
+    "dustjs-linkedin": "^3.0.1",
     "ejs": "3.1.10",
     "ejs-mate": "4.0.0",
     "errorhandler": "1.2.0",
@@ -32,7 +33,7 @@
     "humanize-ms": "1.0.1",
     "jquery": "^2.2.4",
     "lodash": "4.17.4",
-    "marked": "0.3.5",
+    "marked": "^4.3.0",
     "method-override": "latest",
     "moment": "2.15.1",
     "mongodb": "^3.5.9",
@@ -53,5 +54,10 @@
     "nodemon": "^2.0.7",
     "snyk": "^1.244.0"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "overrides": {
+    "dustjs-helpers": {
+      "dustjs-linkedin": "$dustjs-linkedin"
+    }
+  }
 }
