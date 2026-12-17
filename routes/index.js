@@ -101,7 +101,15 @@ exports.get_account_details = function(req, res, next) {
 
 exports.save_account_details = function(req, res, next) {
   // get the profile details from the JSON
-	const profile = req.body
+  // Copy only the profile fields: res.render() treats every other key as a
+  // render option, so a client-sent "layout" would choose which file is read.
+  const profile = {
+    firstname: req.body.firstname,
+    lastname: req.body.lastname,
+    country: req.body.country,
+    phone: req.body.phone,
+    email: req.body.email,
+  }
   // validate the input
   if (validator.isEmail(profile.email, { allow_display_name: true })
     // allow_display_name allows us to receive input as:
