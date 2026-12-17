@@ -252,7 +252,7 @@ function isBlank(str) {
 }
 
 exports.import = function (req, res, next) {
-  if (!req.files) {
+  if (!req.files || !req.files.importFile) {
     res.send('No files were uploaded.');
     return;
   }
