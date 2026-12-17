@@ -8,7 +8,7 @@ var ms = require('ms');
 var streamBuffers = require('stream-buffers');
 var readline = require('readline');
 var moment = require('moment');
-var exec = require('child_process').exec;
+var execFile = require('child_process').execFile;
 var validator = require('validator');
 
 // zip-slip
@@ -171,12 +171,19 @@ exports.create = function (req, res, next) {
     var url = item.match(imgRegex)[1];
     console.log('found img: ' + url);
 
-    exec('identify ' + url, function (err, stdout, stderr) {
-      console.log(err);
-      if (err !== null) {
-        console.log('Error (' + err + '):' + stderr);
-      }
-    });
+    var imageUrl = null;
+    try {
+      imageUrl = new URL(url);
+    } catch (e) {
+      console.log('ignoring invalid image url');
+    }
+    if (imageUrl && (imageUrl.protocol === 'http:' || imageUrl.protocol === 'https:')) {
+      execFile('identify', [imageUrl.href], function (err, stdout, stderr) {
+        if (err !== null) {
+          console.log('Error (' + err + '):' + stderr);
+        }
+      });
+    }
 
   } else {
     item = parse(item);
