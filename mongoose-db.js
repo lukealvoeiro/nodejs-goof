@@ -45,14 +45,23 @@ console.log("Using Mongo URI " + mongoUri);
 mongoose.connect(mongoUri);
 
 User = mongoose.model('User');
-User.find({ username: 'admin@snyk.io' }).exec(function (err, users) {
-  console.log(users);
-  if (users.length === 0) {
-    console.log('no admin');
-    new User({ username: 'admin@snyk.io', password: 'SuperSecretPassword' }).save(function (err, user, count) {
+// The admin password comes from the environment so none ships in the source.
+// When it is set it is applied on every start, which also replaces a password
+// seeded by an older version.
+var adminPassword = process.env.ADMIN_PASSWORD;
+if (!adminPassword) {
+  console.log('ADMIN_PASSWORD is not set; not creating or updating the admin user');
+} else {
+  User.find({ username: 'admin@snyk.io' }).exec(function (err, users) {
+    if (err) {
+      return console.log('error looking up admin user');
+    }
+    var admin = users.length > 0 ? users[0] : new User({ username: 'admin@snyk.io' });
+    admin.password = adminPassword;
+    admin.save(function (err) {
       if (err) {
         console.log('error saving admin user');
       }
     });
-  }
-});
+  });
+}
