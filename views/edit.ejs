@@ -24,9 +24,9 @@
     <% } %>
 
     <% if( todo._id == current ){ %>
-    <a class="del-btn-edit" href="/destroy/<%= todo._id %>" title="Delete this todo item">Delete</a>
+    <form method="post" action="/destroy/<%= todo._id %>"><button class="del-btn-edit" type="submit">Delete</button></form>
     <% }else{ %>
-    <a class="del-btn" href="/destroy/<%= todo._id %>" title="Delete this todo item">Delete</a>
+    <form method="post" action="/destroy/<%= todo._id %>"><button class="del-btn" type="submit">Delete</button></form>
     <% } %>
   </div>
 <% }); %>

@@ -1,0 +1,44 @@
+
+<style>
+strong {font-weight: bold}
+</style>
+<% if (profile.firstname) { %>
+    <h1 id="page-title">Account details for: <%= profile.firstname || "" %></h1>
+    <center>
+        <h3 style="color: green">details saved</h3>
+    </center>
+<% } else { %>
+    <h1 id="page-title" style="color: red">Account details missing</h1>
+<% } %>
+
+<div id="list">
+  <form action="/account_details" method="POST" accept-charset="utf-8">
+    <div class="item-new">
+      <center>First name</center>
+      <input class="input" type="text" name="firstname" value="<%= profile.firstname || "" %>" />
+      <br/>
+
+     <center>Last name</center>
+     <input class="input" type="text" name="lastname"  value="<%= profile.lastname || "" %>" />
+     <br/>
+
+     <center>Country</center>
+     <input class="input" type="text" name="country" value="<%= profile.country || "" %>" />
+     <br/>
+
+     <center>Phone number</center>
+     <input class="input" type="text" name="phone" value="<%= profile.phone || "" %>" />
+     <br/>
+
+     <center>Email</center>
+     <input class="input" type="text" name="email" value="<%= profile.email || "" %>" />
+     <br/>
+
+    </div>
+
+    <br/>
+    <br/>
+     <button type="submit">Save account details</button>
+
+  </form>
+</div>

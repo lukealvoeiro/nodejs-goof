@@ -1,45 +1,29 @@
+const express = require('express');
 
-var express = require('express')
-var typeorm = require("typeorm");
+module.exports = function usersRouter(pool) {
+  const router = express.Router();
+  router.use((req, res, next) => pool ? next() : res.sendStatus(503));
 
-var router = express.Router()
-module.exports = router
+  router.get('/', async (req, res, next) => {
+    try {
+      const [users] = await pool.execute('SELECT id, name, address, role FROM users WHERE id = ?', [1]);
+      res.json(users);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-router.get('/', async (req, res, next) => {
+  router.post('/', async (req, res, next) => {
+    const { name, address, role } = req.body || {};
+    if (![name, address].every((value) => typeof value === 'string' && value.length <= 255) ||
+        !['user', 'admin'].includes(role)) return res.sendStatus(400);
+    try {
+      await pool.execute('INSERT INTO users (name, address, role) VALUES (?, ?, ?)', [name, address, role]);
+      res.sendStatus(200);
+    } catch (err) {
+      next(err);
+    }
+  });
 
-  const mongoConnection = typeorm.getConnection('mysql')
-  const repo = mongoConnection.getRepository("Users")
-
-  // hard-coded getting account id of 1
-  // as a rpelacement to getting this from the session and such
-  // (just imagine that we implemented auth, etc)
-  const results = await repo.find({ id: 1 })
-
-  // Log Object's where property for debug reasons:
-  console.log('The Object.where property is set to: ', {}.where)
-  console.log(results)
-
-  return res.json(results)
-
-})
-
-router.post('/', async (req, res, next) => {
-  try {
-    const mongoConnection = typeorm.getConnection('mysql')
-    const repo = mongoConnection.getRepository("Users")
-
-    const user = {}
-    user.name = req.body.name
-    user.address = req.body.address
-    user.role = req.body.role
-
-    const savedRecord = await repo.save(user)
-    console.log("Post has been saved: ", savedRecord)
-    return res.sendStatus(200)
-
-  } catch (err) {
-    console.error(err)
-    console.log({}.where)
-    next();
-  }
-})
+  return router;
+};

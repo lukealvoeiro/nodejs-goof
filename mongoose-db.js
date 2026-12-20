@@ -1,58 +1,33 @@
-var mongoose = require('mongoose');
-var cfenv = require("cfenv");
-var Schema = mongoose.Schema;
+const mongoose = require('mongoose');
+const { hashPassword, validPassword } = require('./passwords');
 
-var Todo = new Schema({
+const Todo = mongoose.model('Todo', new mongoose.Schema({
   content: Buffer,
-  updated_at: Date,
-});
+  updated_at: Date
+}));
 
-mongoose.model('Todo', Todo);
-
-var User = new Schema({
+const User = mongoose.model('User', new mongoose.Schema({
   username: String,
-  password: String,
-});
+  password: String
+}));
 
-mongoose.model('User', User);
+async function connectMongo() {
+  const services = Object.values(JSON.parse(process.env.VCAP_SERVICES || '{}')).flat();
+  const cloudUri = services.find((service) => service.name === 'goof-mongo')?.credentials?.uri;
+  const uri = process.env.MONGODB_URI || process.env.MONGOLAB_URI || cloudUri ||
+    'mongodb://127.0.0.1/express-todo';
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
 
-// CloudFoundry env vars
-var mongoCFUri = cfenv.getAppEnv().getServiceURL('goof-mongo');
-console.log(JSON.stringify(cfenv.getAppEnv()));
-
-// Default Mongo URI is local
-const DOCKER = process.env.DOCKER
-if (DOCKER === '1') {
-  var mongoUri = 'mongodb://goof-mongo/express-todo';
-} else {
-  var mongoUri = 'mongodb://localhost/express-todo';
-}
-
-
-// CloudFoundry Mongo URI
-if (mongoCFUri) {
-  mongoUri = mongoCFUri;
-} else if (process.env.MONGOLAB_URI) {
-  // Generic (plus Heroku) env var support
-  mongoUri = process.env.MONGOLAB_URI;
-} else if (process.env.MONGODB_URI) {
-  // Generic (plus Heroku) env var support
-  mongoUri = process.env.MONGODB_URI;
-}
-
-console.log("Using Mongo URI " + mongoUri);
-
-mongoose.connect(mongoUri);
-
-User = mongoose.model('User');
-User.find({ username: 'admin@snyk.io' }).exec(function (err, users) {
-  console.log(users);
-  if (users.length === 0) {
-    console.log('no admin');
-    new User({ username: 'admin@snyk.io', password: 'SuperSecretPassword' }).save(function (err, user, count) {
-      if (err) {
-        console.log('error saving admin user');
-      }
-    });
+  const password = process.env.ADMIN_PASSWORD;
+  if (password !== undefined) {
+    if (!validPassword(password) || password.length < 12 || password === 'SuperSecretPassword') {
+      throw new Error('Invalid admin password');
+    }
+    const username = process.env.ADMIN_USERNAME || 'admin@snyk.io';
+    const hashed = await hashPassword(password);
+    await User.updateOne({ username }, { $setOnInsert: { password: hashed } }, { upsert: true });
+    await User.updateOne({ username, password: 'SuperSecretPassword' }, { $set: { password: hashed } });
   }
-});
+}
+
+module.exports = { connectMongo, Todo, User };
