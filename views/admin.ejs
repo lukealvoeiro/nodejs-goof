@@ -14,10 +14,14 @@ strong {font-weight: bold}
       <center>password</center>
       <input class="input" type="password" name="password" />
       <center>
-      <input type="hidden" name="redirectPage" value="<%- redirectPage %>" />
+      <input type="hidden" name="redirectPage" value="<%= redirectPage %>" />
       <input type="submit">
       </center>
     </div>
     <% } %>
   </form>
 </div>
+
+<% if (granted) { %>
+<form method="post" action="/logout"><button type="submit">Sign out</button></form>
+<% } %>

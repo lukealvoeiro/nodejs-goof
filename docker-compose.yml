@@ -1,27 +1,45 @@
-version: "2"
 services:
   goof:
     build: .
-    container_name: goof
     environment:
-      - DOCKER=1
-    ports:
-      - "3001:3001"
-      - "9229:9229"
-    links:
-      - goof-mongo
-    depends_on:
-      - goof-mongo
-  goof-mongo:
-    container_name: goof-mongo
-    image: mongo:3
-    ports:
-      - "27017:27017"
-  good-mysql:
-    container_name: goof-mysql
-    image: mysql:5
-    environment:
-      MYSQL_ROOT_PASSWORD: root
+      MONGODB_URI: mongodb://goof-mongo/express-todo
+      MYSQL_HOST: goof-mysql
+      MYSQL_CA_FILE: /mysql-ca/ca.pem
+      MYSQL_USER: goof
       MYSQL_DATABASE: acme
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+    volumes:
+      - mysql-ca:/mysql-ca:ro
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      goof-mongo:
+        condition: service_healthy
+      goof-mysql:
+        condition: service_healthy
+  goof-mongo:
+    image: mongo:8.0
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  goof-mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: acme
+      MYSQL_USER: goof
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+    volumes:
+      - mysql-ca:/mysql-ca
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent && install -m 0644 /var/lib/mysql/ca.pem /mysql-ca/ca.pem"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql-ca:

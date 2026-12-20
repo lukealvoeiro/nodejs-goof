@@ -1,380 +1,194 @@
-var utils = require('../utils');
-var mongoose = require('mongoose');
-var Todo = mongoose.model('Todo');
-var User = mongoose.model('User');
-// TODO:
-var hms = require('humanize-ms');
-var ms = require('ms');
-var streamBuffers = require('stream-buffers');
-var readline = require('readline');
-var moment = require('moment');
-var exec = require('child_process').exec;
-var validator = require('validator');
+const { Todo, User } = require('../mongoose-db');
+const { hashPassword, verifyPassword, validPassword } = require('../passwords');
+const { importLimit, readImport } = require('../import-file');
+const validator = require('validator');
+const moment = require('moment');
+const ms = require('ms');
 
-// zip-slip
-var fileType = require('file-type');
-var AdmZip = require('adm-zip');
-var fs = require('fs');
+exports.importLimit = importLimit;
 
-// prototype-pollution
-var _ = require('lodash');
-
-function onLoginSuccessHook(redirectPage, session, username, res) {
-  session.loggedIn = 1
-
-  // Log the login action for audit
-  console.log(`User logged in: ${username}`)
-
-  if (redirectPage) {
-      return res.redirect(redirectPage)
-  } else {
-      return res.redirect('/admin')
-  }
+function localRedirect(value) {
+  return typeof value === 'string' && /^\/(?!\/)[^\\\x00-\x20\x7f]*$/.test(value)
+    ? value : '/admin';
 }
 
-exports.index = function (req, res, next) {
-  Todo.
-    find({}).
-    sort('-updated_at').
-    exec(function (err, todos) {
-      if (err) return next(err);
+exports.index = async (req, res, next) => {
+  try {
+    const todos = await Todo.find().sort('-updated_at');
+    res.render('index', { title: 'Patch TODO List', todos });
+  } catch (err) {
+    next(err);
+  }
+};
 
-      res.render('index', {
-        title: 'Patch TODO List',
-        subhead: 'Vulnerabilities at their best',
-        todos: todos,
+exports.login = (req, res) => res.render('admin', {
+  title: 'Admin Access', granted: false, redirectPage: localRedirect(req.query.redirectPage)
+});
+
+exports.loginHandler = async (req, res, next) => {
+  const { username, password, redirectPage } = req.body || {};
+  if (typeof username !== 'string' || !validator.isEmail(username) || !validPassword(password)) {
+    return res.sendStatus(401);
+  }
+  try {
+    const user = await User.findOne({ username });
+    if (!user || !await verifyPassword(password, user.password)) return res.sendStatus(401);
+    if (!user.password.startsWith('scrypt$')) {
+      await User.updateOne({ _id: user._id, password: user.password },
+        { $set: { password: await hashPassword(password) } });
+    }
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      req.session.loggedIn = true;
+      req.session.username = user.username;
+      req.session.save((saveError) => {
+        if (saveError) return next(saveError);
+        res.redirect(localRedirect(redirectPage));
       });
     });
-};
-
-exports.loginHandler = function (req, res, next) {
-  if (validator.isEmail(req.body.username)) {
-    User.find({ username: req.body.username, password: req.body.password }, function (err, users) {
-      if (users.length > 0) {
-        const redirectPage = req.body.redirectPage
-        const session = req.session
-        const username = req.body.username
-        return adminLoginSuccess(redirectPage, session, username, res)
-      } else {
-        return res.status(401).send()
-      }
-    });
-  } else {
-    return res.status(401).send()
+  } catch (err) {
+    next(err);
   }
 };
 
-function adminLoginSuccess(redirectPage, session, username, res) {
-  session.loggedIn = 1
-
-  // Log the login action for audit
-  console.log(`User logged in: ${username}`)
-
-  if (redirectPage) {
-      return res.redirect(redirectPage)
-  } else {
-      return res.redirect('/admin')
-  }
-}
-
-exports.login = function (req, res, next) {
-  return res.render('admin', {
-    title: 'Admin Access',
-    granted: false,
-    redirectPage: req.query.redirectPage
-  });
-};
-
-exports.admin = function (req, res, next) {
-  return res.render('admin', {
-    title: 'Admin Access Granted',
-    granted: true,
-  });
-};
-
-exports.get_account_details = function(req, res, next) {
-  // @TODO need to add a database call to get the profile from the database
-  // and provide it to the view to display
-  const profile = {}
- 	return res.render('account.hbs', profile)
-}
-
-exports.save_account_details = function(req, res, next) {
-  // get the profile details from the JSON
-	const profile = req.body
-  // validate the input
-  if (validator.isEmail(profile.email, { allow_display_name: true })
-    // allow_display_name allows us to receive input as:
-    // Display Name <email-address>
-    // which we consider valid too
-    && validator.isMobilePhone(profile.phone, 'he-IL')
-    && validator.isAscii(profile.firstname)
-    && validator.isAscii(profile.lastname)
-    && validator.isAscii(profile.country)
-  ) {
-    // trim any extra spaces on the right of the name
-    profile.firstname = validator.rtrim(profile.firstname)
-    profile.lastname = validator.rtrim(profile.lastname)
-
-    // render the view
-    return res.render('account.hbs', profile)
-  } else {
-    // if input validation fails, we just render the view as is
-    console.log('error in form details')
-    return res.render('account.hbs')
-  }
-}
-
-exports.isLoggedIn = function (req, res, next) {
-  if (req.session.loggedIn === 1) {
-    return next()
-  } else {
-    return res.redirect('/')
-  }
-}
-
-exports.logout = function (req, res, next) {
-  req.session.loggedIn = 0
-  req.session.destroy(function() { 
-    return res.redirect('/')  
-  })
-}
-
-function parse(todo) {
-  var t = todo;
-
-  var remindToken = ' in ';
-  var reminder = t.toString().indexOf(remindToken);
-  if (reminder > 0) {
-    var time = t.slice(reminder + remindToken.length);
-    time = time.replace(/\n$/, '');
-
-    var period = hms(time);
-
-    console.log('period: ' + period);
-
-    // remove it
-    t = t.slice(0, reminder);
-    if (typeof period != 'undefined') {
-      t += ' [' + ms(period) + ']';
-    }
-  }
-  return t;
-}
-
-exports.create = function (req, res, next) {
-  // console.log('req.body: ' + JSON.stringify(req.body));
-
-  var item = req.body.content;
-  var imgRegex = /\!\[alt text\]\((http.*)\s\".*/;
-  if (typeof (item) == 'string' && item.match(imgRegex)) {
-    var url = item.match(imgRegex)[1];
-    console.log('found img: ' + url);
-
-    exec('identify ' + url, function (err, stdout, stderr) {
-      console.log(err);
-      if (err !== null) {
-        console.log('Error (' + err + '):' + stderr);
-      }
-    });
-
-  } else {
-    item = parse(item);
-  }
-
-  new Todo({
-    content: item,
-    updated_at: Date.now(),
-  }).save(function (err, todo, count) {
+exports.admin = (req, res) => res.render('admin', { title: 'Admin Access Granted', granted: true });
+exports.isLoggedIn = (req, res, next) => req.session.loggedIn ? next() : res.redirect('/');
+exports.logout = (req, res, next) => {
+  req.session.destroy((err) => {
     if (err) return next(err);
-
-    /*
-    res.setHeader('Data', todo.content.toString('base64'));
+    res.clearCookie('goof.sid');
     res.redirect('/');
-    */
-
-    res.setHeader('Location', '/');
-    res.status(302).send(todo.content.toString('base64'));
-
-    // res.redirect('/#' + todo.content.toString('base64'));
   });
 };
 
-exports.destroy = function (req, res, next) {
-  Todo.findById(req.params.id, function (err, todo) {
-
-    try {
-      todo.remove(function (err, todo) {
-        if (err) return next(err);
-        res.redirect('/');
-      });
-    } catch (e) {
-    }
-  });
+exports.getAccountDetails = (req, res) => res.render('account', { profile: {} });
+exports.saveAccountDetails = (req, res) => {
+  const { email, phone, firstname, lastname, country } = req.body || {};
+  if (![email, phone, firstname, lastname, country].every((value) =>
+    typeof value === 'string' && value.length <= 254) ||
+    !validator.isEmail(email, { allow_display_name: true }) ||
+    !validator.isMobilePhone(phone, 'he-IL') ||
+    ![firstname, lastname, country].every((value) => validator.isAscii(value))) {
+    return res.status(400).render('account', { profile: {} });
+  }
+  res.render('account', { profile: {
+    email, phone, firstname: firstname.trimEnd(), lastname: lastname.trimEnd(), country
+  } });
 };
 
-exports.edit = function (req, res, next) {
-  Todo.
-    find({}).
-    sort('-updated_at').
-    exec(function (err, todos) {
-      if (err) return next(err);
-
-      res.render('edit', {
-        title: 'TODO',
-        todos: todos,
-        current: req.params.id
-      });
-    });
-};
-
-exports.update = function (req, res, next) {
-  Todo.findById(req.params.id, function (err, todo) {
-
-    todo.content = req.body.content;
-    todo.updated_at = Date.now();
-    todo.save(function (err, todo, count) {
-      if (err) return next(err);
-
-      res.redirect('/');
-    });
-  });
-};
-
-// ** express turns the cookie key to lowercase **
-exports.current_user = function (req, res, next) {
-
-  next();
-};
-
-function isBlank(str) {
-  return (!str || /^\s*$/.test(str));
+function reminder(content) {
+  if (/!\[[^\]]*\]\(/.test(content)) return content;
+  const index = content.indexOf(' in ');
+  if (index < 1) return content;
+  const period = ms(content.slice(index + 4).trim());
+  return content.slice(0, index) + (period === undefined ? '' : ' [' + ms(period) + ']');
 }
 
-exports.import = function (req, res, next) {
-  if (!req.files) {
-    res.send('No files were uploaded.');
-    return;
-  }
+function validContent(content) {
+  return typeof content === 'string' && content.trim().length > 0 && content.length <= 10000;
+}
 
-  var importFile = req.files.importFile;
-  var data;
-  var importedFileType = fileType(importFile.data);
-  var zipFileExt = { ext: "zip", mime: "application/zip" };
-  if (importedFileType === null) {
-    importedFileType = { ext: "txt", mime: "text/plain" };
+exports.create = async (req, res, next) => {
+  const content = req.body?.content;
+  if (!validContent(content)) return res.sendStatus(400);
+  try {
+    const todo = await Todo.create({ content: reminder(content), updated_at: Date.now() });
+    res.location('/').status(302).send(todo.content.toString('base64'));
+  } catch (err) {
+    next(err);
   }
-  if (importedFileType["mime"] === zipFileExt["mime"]) {
-    var zip = AdmZip(importFile.data);
-    var extracted_path = "/tmp/extracted_files";
-    zip.extractAllTo(extracted_path, true);
-    data = "No backup.txt file found";
-    fs.readFile('backup.txt', 'ascii', function (err, data) {
-      if (!err) {
-        data = data;
-      }
-    });
-  } else {
-    data = importFile.data.toString('ascii');
-  }
-  var lines = data.split('\n');
-  lines.forEach(function (line) {
-    var parts = line.split(',');
-    var what = parts[0];
-    console.log('importing ' + what);
-    var when = parts[1];
-    var locale = parts[2];
-    var format = parts[3];
-    var item = what;
-    if (!isBlank(what)) {
-      if (!isBlank(when) && !isBlank(locale) && !isBlank(format)) {
-        console.log('setting locale ' + parts[1]);
-        moment.locale(locale);
-        var d = moment(when);
-        console.log('formatting ' + d);
-        item += ' [' + d.format(format) + ']';
-      }
+};
 
-      new Todo({
-        content: item,
-        updated_at: Date.now(),
-      }).save(function (err, todo, count) {
-        if (err) return next(err);
-        console.log('added ' + todo);
-      });
+exports.destroy = async (req, res, next) => {
+  try {
+    if (!await Todo.findByIdAndDelete(req.params.id)) return res.sendStatus(404);
+    res.redirect('/');
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.edit = async (req, res, next) => {
+  try {
+    const todos = await Todo.find().sort('-updated_at');
+    res.render('edit', { title: 'TODO', todos, current: req.params.id });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.update = async (req, res, next) => {
+  const content = req.body?.content;
+  if (!validContent(content)) return res.sendStatus(400);
+  try {
+    if (!await Todo.findByIdAndUpdate(req.params.id, { content, updated_at: Date.now() })) {
+      return res.sendStatus(404);
     }
-  });
-
-  res.redirect('/');
+    res.redirect('/');
+  } catch (err) {
+    next(err);
+  }
 };
 
-exports.about_new = function (req, res, next) {
-  console.log(JSON.stringify(req.query));
-  return res.render("about_new.dust",
-    {
-      title: 'Patch TODO List',
-      subhead: 'Vulnerabilities at their best',
-      device: req.query.device
-    });
+exports.import = async (req, res, next) => {
+  const file = req.files?.importFile;
+  if (!file || !Buffer.isBuffer(file.data) || file.truncated) return res.sendStatus(400);
+
+  let data;
+  try {
+    data = await readImport(file.data);
+  } catch {
+    return res.status(400).send('Invalid import file');
+  }
+
+  const todos = [];
+  for (const line of data.split(/\r?\n/)) {
+    const [what, when, locale, format] = line.split(',');
+    if (!what.trim()) continue;
+    let content = what;
+    if (when?.trim() && locale?.trim() && format?.trim()) {
+      const date = moment(when, [moment.ISO_8601, moment.RFC_2822], true);
+      if (date.isValid()) {
+        const selectedLocale = moment.locales().includes(locale.toLowerCase()) ? locale : 'en';
+        content += ' [' + date.locale(selectedLocale).format(format) + ']';
+      }
+    }
+    if (!validContent(content) || todos.length >= 1000) return res.sendStatus(400);
+    todos.push({ content, updated_at: Date.now() });
+  }
+
+  try {
+    await Todo.insertMany(todos);
+    res.redirect('/');
+  } catch (err) {
+    next(err);
+  }
 };
 
-// Prototype Pollution
+exports.aboutNew = (req, res) => res.render('about_new', {
+  title: 'Patch TODO List',
+  subhead: 'Vulnerabilities at their best',
+  device: typeof req.query.device === 'string' ? req.query.device : ''
+});
 
-///////////////////////////////////////////////////////////////////////////////
-// In order of simplicity we are not using any database. But you can write the
-// same logic using MongoDB.
-const users = [
-  // You know password for the user.
-  { name: 'user', password: 'pwd' },
-  // You don't know password for the admin.
-  { name: 'admin', password: Math.random().toString(32), canDelete: true },
-];
-
-let messages = [];
+const messages = [];
 let lastId = 1;
-
-function findUser(auth) {
-  return users.find((u) =>
-    u.name === auth.name &&
-    u.password === auth.password);
-}
-///////////////////////////////////////////////////////////////////////////////
 
 exports.chat = {
   get(req, res) {
-    res.send(messages);
+    res.json(messages);
   },
   add(req, res) {
-    const user = findUser(req.body.auth || {});
-
-    if (!user) {
-      res.status(403).send({ ok: false, error: 'Access denied' });
-      return;
-    }
-
-    const message = {
-      // Default message icon. Cen be overwritten by user.
-      icon: '👋',
-    };
-
-    _.merge(message, req.body.message, {
-      id: lastId++,
-      timestamp: Date.now(),
-      userName: user.name,
-    });
-
-    messages.push(message);
-    res.send({ ok: true });
+    if (!req.session.loggedIn) return res.sendStatus(403);
+    const { text, icon = '👋' } = req.body?.message || {};
+    if (!validContent(text) || typeof icon !== 'string' || icon.length > 32) return res.sendStatus(400);
+    if (messages.length >= 1000) return res.sendStatus(429);
+    messages.push({ text, icon, id: lastId++, timestamp: Date.now(), userName: req.session.username });
+    res.json({ ok: true });
   },
   delete(req, res) {
-    const user = findUser(req.body.auth || {});
-
-    if (!user || !user.canDelete) {
-      res.status(403).send({ ok: false, error: 'Access denied' });
-      return;
-    }
-
-    messages = messages.filter((m) => m.id !== req.body.messageId);
-    res.send({ ok: true });
+    const index = messages.findIndex((message) => message.id === req.body?.messageId);
+    if (index !== -1) messages.splice(index, 1);
+    res.json({ ok: true });
   }
 };
